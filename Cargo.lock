@@ -642,10 +642,12 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "botforge-core",
+ "chrono",
  "clap",
  "engine",
  "host",
  "recorder",
+ "rust_decimal",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -2343,7 +2345,7 @@ name = "sdk"
 version = "0.1.0"
 dependencies = [
  "botforge-core",
- "serde",
+ "rust_decimal",
  "serde_json",
 ]
 

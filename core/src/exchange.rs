@@ -1,9 +1,10 @@
+use serde::{Serialize, Deserialize};
 use async_trait::async_trait;
 use crate::types::{Order, Side, OrderType};
 use rust_decimal::Decimal;
 use anyhow::Result;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OrderRequest {
     pub market_id: String,
     pub side: Side,

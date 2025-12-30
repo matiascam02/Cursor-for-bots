@@ -18,12 +18,15 @@ name = "{}"
 version = "0.1.0"
 edition = "2021"
 
+[workspace]
+
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-botforge-core = {{ path = "../../core" }}
-sdk = {{ path = "../../sdk" }}
+botforge-core = {{ path = "../core", default-features = false }}
+sdk = {{ path = "../sdk" }}
+rust_decimal = "1.33"
 serde_json = "1.0"
 "#, name);
 

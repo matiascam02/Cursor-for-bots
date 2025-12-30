@@ -6,10 +6,15 @@ use anyhow::Result;
 use uuid::Uuid;
 use std::sync::Mutex;
 
+// OrderID, Price, Size, Side
+type Fill = (String, Decimal, Decimal, Side);
+
 pub struct PaperExchange {
     orders: Mutex<HashMap<String, Order>>,
     balances: Mutex<HashMap<String, Decimal>>,
-    fills: Mutex<Vec<(String, Decimal, Decimal)>>, // OrderID, Price, Size
+    fills: Mutex<Vec<Fill>>, 
+    // Simple PnL tracking (Realized)
+    pnl: Mutex<Decimal>,
 }
 
 impl PaperExchange {
@@ -18,6 +23,7 @@ impl PaperExchange {
             orders: Mutex::new(HashMap::new()),
             balances: Mutex::new(HashMap::new()),
             fills: Mutex::new(Vec::new()),
+            pnl: Mutex::new(Decimal::ZERO),
         }
     }
 
@@ -42,6 +48,7 @@ impl PaperExchange {
     fn check_fills(&self, market_price: Decimal) {
         let mut orders = self.orders.lock().unwrap();
         let mut filled_ids = Vec::new();
+        let mut new_fills = Vec::new();
 
         for (id, order) in orders.iter() {
             let should_fill = match order.side {
@@ -50,15 +57,31 @@ impl PaperExchange {
             };
 
             if should_fill {
-                let mut fills = self.fills.lock().unwrap();
-                fills.push((id.clone(), order.price, order.size));
+                new_fills.push((id.clone(), order.price, order.size, order.side.clone()));
                 filled_ids.push(id.clone());
             }
         }
 
-        for id in filled_ids {
-            orders.remove(&id);
+        // Drop lock before acquiring next
+        drop(orders);
+
+        if !new_fills.is_empty() {
+            let mut fills = self.fills.lock().unwrap();
+            let mut orders = self.orders.lock().unwrap(); // Re-acquire
+            
+            for (id, price, size, side) in new_fills {
+                fills.push((id.clone(), price, size, side));
+                orders.remove(&id);
+            }
         }
+    }
+
+    // Retrieve recent fills and clear buffer
+    pub fn drain_fills(&self) -> Vec<(Decimal, Decimal, Side)> {
+        let mut fills = self.fills.lock().unwrap();
+        let result = fills.iter().map(|(_, p, s, side)| (*p, *s, side.clone())).collect();
+        fills.clear();
+        result
     }
 }
 
@@ -66,15 +89,9 @@ impl PaperExchange {
 impl Exchange for PaperExchange {
     async fn place_order(&self, req: OrderRequest) -> Result<String> {
         let id = Uuid::new_v4().to_string();
-        let order = Order {
-            id: id.clone(),
-            market_id: req.market_id,
-            side: req.side,
-            price: req.price,
-            size: req.size,
-            order_type: req.order_type,
-            created_at: chrono::Utc::now(),
-        };
+        let mut order = Order::new_limit(req.market_id, req.side, req.price, req.size);
+        order.id = id.clone();
+        order.order_type = req.order_type;
 
         let mut orders = self.orders.lock().unwrap();
         orders.insert(id.clone(), order);

@@ -1,10 +1,21 @@
 use anyhow::{Result, Context};
-use botforge_core::MarketEvent;
+use botforge_core::{MarketEvent, OrderRequest};
 use wasmtime::*;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+pub struct HostState {
+    pub outgoing_orders: Vec<OrderRequest>,
+}
+
+impl HostState {
+    fn new() -> Self {
+        Self { outgoing_orders: Vec::new() }
+    }
+}
 
 pub struct BotRunner {
-    store: Store<()>,
+    store: Store<HostState>,
     memory: Memory,
     guest_init: TypedFunc<(i32, i32), ()>,
     guest_on_event: TypedFunc<(i32, i32), ()>,
@@ -18,7 +29,7 @@ impl BotRunner {
         let mut linker = Linker::new(&engine);
 
         // Define imports
-        linker.func_wrap("env", "host_log", |mut caller: Caller<'_, ()>, ptr: i32, len: i32| {
+        linker.func_wrap("env", "host_log", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| {
             let mem = match caller.get_export("memory") {
                 Some(Extern::Memory(mem)) => mem,
                 _ => return,
@@ -35,8 +46,29 @@ impl BotRunner {
             println!("[BOT LOG]: {}", msg);
         })?;
 
+        linker.func_wrap("env", "host_place_order", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> u64 {
+            let mem = match caller.get_export("memory") {
+                Some(Extern::Memory(mem)) => mem,
+                _ => return 0,
+            };
+            let offset = ptr as usize;
+            let length = len as usize;
+            
+            let data = match mem.data(&caller).get(offset..offset + length) {
+                Some(d) => d.to_vec(), // Clone data out to release borrow on caller
+                None => return 0,
+            };
+
+            if let Ok(req) = serde_json::from_slice::<OrderRequest>(&data) {
+                caller.data_mut().outgoing_orders.push(req);
+                return 1; // Success
+            }
+            
+            0 // Failure
+        })?;
+
         let module = Module::from_file(&engine, wasm_path)?;
-        let mut store = Store::new(&engine, ());
+        let mut store = Store::new(&engine, HostState::new());
         let instance = linker.instantiate(&mut store, &module)?;
 
         let memory = instance.get_memory(&mut store, "memory")
@@ -69,12 +101,18 @@ impl BotRunner {
         Ok(())
     }
 
-    pub fn on_event(&mut self, event: &MarketEvent) -> Result<()> {
+    pub fn on_event(&mut self, event: &MarketEvent) -> Result<Vec<OrderRequest>> {
         let json = serde_json::to_vec(event)?;
         let (ptr, len) = self.write_to_guest(&json)?;
+        
+        // Call guest
         self.guest_on_event.call(&mut self.store, (ptr, len))?;
+        
         self.dealloc(ptr, len)?;
-        Ok(())
+
+        // Drain outgoing orders
+        let orders = self.store.data_mut().outgoing_orders.drain(..).collect();
+        Ok(orders)
     }
 
     fn write_to_guest(&mut self, data: &[u8]) -> Result<(i32, i32)> {

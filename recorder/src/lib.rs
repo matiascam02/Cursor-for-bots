@@ -1,8 +1,10 @@
 pub mod client;
 pub mod writer;
 
-use client::PolymarketClient;
-use writer::ParquetRecorder;
+pub use client::PolymarketClient;
+pub use writer::ParquetRecorder;
+pub type ParquetWriter = ParquetRecorder;
+
 use tracing::{info, error};
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -24,15 +26,24 @@ pub async fn run_recorder(config: RecorderConfig) -> Result<()> {
     // Clone for the closure
     let recorder_for_callback = recorder.clone();
     
-    client.connect_and_stream(move |event| {
-        let recorder = recorder_for_callback.clone();
-        tokio::spawn(async move {
-            let mut rec = recorder.lock().await;
-            if let Err(e) = rec.record(event).await {
-                error!("Failed to record event: {}", e);
+    tokio::select! {
+        res = client.connect_and_stream(move |event| {
+            let recorder = recorder_for_callback.clone();
+            tokio::spawn(async move {
+                let mut rec = recorder.lock().await;
+                if let Err(e) = rec.record(event).await {
+                    error!("Failed to record event: {}", e);
+                }
+            });
+        }) => {
+            if let Err(e) = res {
+                error!("Recorder connection error: {}", e);
             }
-        });
-    }).await?;
+        }
+        _ = tokio::signal::ctrl_c() => {
+            info!("Shutdown signal received, finalizing recording...");
+        }
+    }
 
     // Close and flush remains
     let mut rec = recorder.lock().await;

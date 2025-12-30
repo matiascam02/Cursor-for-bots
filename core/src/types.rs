@@ -25,6 +25,20 @@ pub struct Order {
     pub created_at: DateTime<Utc>,
 }
 
+impl Order {
+    pub fn new_limit(market_id: String, side: Side, price: Decimal, size: Decimal) -> Self {
+        Self {
+            id: "".to_string(),
+            market_id,
+            side,
+            price,
+            size,
+            order_type: OrderType::Limit,
+            created_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap_or_default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Trade {
     pub id: String,

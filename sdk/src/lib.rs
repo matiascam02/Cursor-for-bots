@@ -1,9 +1,10 @@
-use botforge_core::MarketEvent;
+use botforge_core::{MarketEvent, OrderRequest, Side, OrderType};
+use rust_decimal::Decimal;
 
 // Host functions provided by the runtime
 unsafe extern "C" {
     fn host_log(ptr: *const u8, len: usize);
-    // fn host_place_order(...) -> ...; // TODO: Add later
+    fn host_place_order(ptr: *const u8, len: usize) -> u64; // Returns 0 on failure, or order_id hash (mock)
 }
 
 pub trait Bot {
@@ -14,6 +15,21 @@ pub trait Bot {
 pub fn log(msg: &str) {
     unsafe {
         host_log(msg.as_ptr(), msg.len());
+    }
+}
+
+pub fn place_order(market_id: &str, side: Side, price: Decimal, size: Decimal) {
+    let req = OrderRequest {
+        market_id: market_id.to_string(),
+        side,
+        price,
+        size,
+        order_type: OrderType::Limit,
+    };
+    
+    let json = serde_json::to_vec(&req).unwrap();
+    unsafe {
+        host_place_order(json.as_ptr(), json.len());
     }
 }
 

@@ -1,16 +1,22 @@
 [package]
 name = "botforge-core"
 version = "0.1.0"
-edition = "2024"
+edition = "2021"
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-chrono = { version = "0.4", features = ["serde"] }
+chrono = { version = "0.4", default-features = false, features = ["serde"] }
 rust_decimal = { version = "1.33", features = ["serde-float"] }
 async-trait = "0.1"
 thiserror = "1.0"
 anyhow = "1.0"
-arrow = { version = "53.0", features = ["prettyprint"] }
-parquet = { version = "53.0", features = ["async"] }
 toml = "0.8"
+
+# Optional dependencies for storage support (not needed in Wasm guest)
+arrow = { version = "53.0", features = ["prettyprint"], optional = true }
+parquet = { version = "53.0", features = ["async"], optional = true }
+
+[features]
+default = ["storage"]
+storage = ["dep:arrow", "dep:parquet"]
