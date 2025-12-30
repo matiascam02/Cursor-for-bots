@@ -1,0 +1,18 @@
+[package]
+name = "engine"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+botforge-core = { path = "../core" }
+host = { path = "../host" }
+simulator = { path = "../simulator" }
+tokio = { version = "1.0", features = ["full"] }
+parquet = { version = "53.0", features = ["async"] }
+arrow = { version = "53.0", features = ["prettyprint"] }
+futures = "0.3"
+anyhow = "1.0"
+tracing = "0.1"
+serde_json = "1.0"
+rust_decimal = "1.33"
+chrono = "0.4"

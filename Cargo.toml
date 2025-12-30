@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+    "core",
+    "recorder",
+    "simulator",
+    "cli",
+    "host",
+    "sdk",
+    "engine",
+    "optimizer",
+            "api",
+        ]
+        

@@ -1,0 +1,12 @@
+[package]
+name = "simulator"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+botforge-core = { path = "../core" }
+rust_decimal = "1.33"
+anyhow = "1.0"
+async-trait = "0.1"
+uuid = { version = "1.0", features = ["v4"] }
+chrono = "0.4"
